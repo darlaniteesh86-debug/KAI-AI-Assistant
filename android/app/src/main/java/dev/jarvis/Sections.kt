@@ -76,11 +76,47 @@ fun Sections(vm: AssistantModel) {
                             { vm.setOption(telugu, i == 1) }, { Text(name) })
                     }
                 }
+                Setting("Interrupt by voice", prefs?.get(interruptible) != false, prefs != null) {
+                    vm.setOption(interruptible, it)
+                }
+                Text("Hands-free only. Say “Stop” during a reply, then ask a new question. Use headphones if JARVIS hears itself.", color = Mist)
                 Setting("Read replies aloud", prefs?.get(readReplies) == true, prefs != null) {
                     vm.setOption(readReplies, it)
                 }
                 Setting("Send dictation automatically", prefs?.get(autoSend) == true, prefs != null) {
                     vm.setOption(autoSend, it)
+                }
+                LaunchedEffect(vm) { vm.loadVoices() }
+                val te = prefs?.get(telugu) == true
+                val key = if (te) voiceTelugu else voiceEnglish
+                val options = vm.choices.filter { it.locale.substringBefore("-") == if (te) "te" else "en" }
+                val selected = prefs?.get(key).orEmpty()
+                var expanded by remember(te) { mutableStateOf(false) }
+                Text(if (te) "Telugu voice" else "English voice", color = Ice)
+                Box {
+                    OutlinedButton({ expanded = true }, enabled = !vm.vocal) {
+                        Text(options.firstOrNull { it.name == selected }?.name ?: "JARVIS · Automatic")
+                    }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        DropdownMenuItem(text = { Text("JARVIS · Automatic") }, onClick = {
+                            vm.setOption(key, ""); expanded = false
+                        })
+                        options.forEach { option ->
+                            DropdownMenuItem(text = {
+                                Text(option.name + if (option.online) " · Online" else " · Device")
+                            }, onClick = { vm.setOption(key, option.name); expanded = false })
+                        }
+                    }
+                }
+                if (options.isEmpty()) Text("Using the system voice. Install more voices in Android speech settings.", color = Mist)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    mapOf("Deep" to "0.86", "Natural" to "1", "Bright" to "1.12").forEach { (label, value) ->
+                        FilterChip((prefs?.get(tone) ?: "0.86") == value,
+                            { vm.setOption(tone, value) }, { Text(label) })
+                    }
+                }
+                Button({ if (vm.vocal) vm.stop() else vm.preview() }, enabled = !vm.busy) {
+                    Text(if (vm.vocal) "Stop preview" else "Preview voice")
                 }
                 Text("Playback speed", color = Mist)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,7 +146,7 @@ fun Sections(vm: AssistantModel) {
             }
             Panel {
                 Setting("Reduce motion", prefs?.get(reduceMotion) == true, prefs != null) { vm.preference(true, it) }
-                Text("JARVIS 0.2  ·  Phase 2", color = Ice)
+                Text("JARVIS 0.2.1  ·  Phase 2", color = Ice)
                 Text("Voice runs only on Home while the app is active. No wake word, background listening or screen access.", color = Mist)
             }
         }

@@ -41,10 +41,40 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
         private set
     val busy get() = state == ActivityState.Thinking || state == ActivityState.Executing
 
-    private val voice: VoicePort = AndroidVoice(app)
+    private val voice = AndroidVoice(app)
     private var voiceJob: Job? = null
     private var foreground = false
     private var playNext = false
+    var monitoring by mutableStateOf(false)
+        private set
+    var choices by mutableStateOf(emptyList<VoiceChoice>())
+        private set
+
+    suspend fun loadVoices() {
+        try { choices = voice.choices() }
+        catch (_: TimeoutCancellationException) { choices = emptyList() }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { choices = emptyList() }
+    }
+
+    private fun style(locale: String): SpeechStyle {
+        val selection = if (locale == "te-IN") voiceTelugu else voiceEnglish
+        return SpeechStyle(prefs.value?.get(selection).orEmpty(),
+            prefs.value?.get(tone)?.toFloatOrNull() ?: .86f)
+    }
+
+    fun preview() {
+        if (!foreground || busy || vocal || page != Page.Settings) return
+        state = ActivityState.Speaking
+        notice = ""
+        audioTask {
+            val hello = if (language == "te-IN") "నమస్కారం. నేను జార్విస్. మీకు ఎలా సహాయం చేయగలను?"
+                else "Hi, I’m Jarvis. What would you like to explore today?"
+            voice.speak(hello, language, prefs.value?.get(speed)?.toFloatOrNull() ?: 1f, style(language))
+            silence()
+        }
+    }
+
     var handsFree by mutableStateOf(false)
         private set
     var partial by mutableStateOf("")
@@ -69,6 +99,7 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
     fun silence() {
         voiceJob?.cancel()
         voiceJob = null
+        monitoring = false
         handsFree = false
         playNext = false
         partial = ""
@@ -87,6 +118,7 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
     private fun audioTask(operation: suspend () -> Unit) {
         voiceJob = viewModelScope.launch {
             try { operation() }
+            catch (_: QuietRecognition) { fail("I didn’t catch that. Tap the mic to retry.") }
             catch (_: TimeoutCancellationException) { silence(); fail("Voice timed out. Tap to retry.") }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -108,12 +140,19 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
             partial = ""
             level = 0f
             state = ActivityState.Idle
-            if (handsFree && endConversation(result)) {
+            val command = if (handsFree) interruption(result) else null
+            if (command == Interruption.End) {
                 silence()
                 return@audioTask
             }
+            if (command == Interruption.Resume) {
+                delay(300)
+                listen(true)
+                return@audioTask
+            }
+            val question = (command as? Interruption.Question)?.text ?: result
             val submit = shouldSubmit(handsFree, prefs.value?.get(autoSend) == true, draft)
-            val combined = (draft.trimEnd() + " " + result).trim()
+            val combined = (draft.trimEnd() + " " + question).trim()
             if (combined.length > 8000) throw VoiceFailure("Dictation too long. Shorten the message.")
             draft = combined
             if (submit) send()
@@ -129,11 +168,27 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
         audioTask {
             val rate = prefs.value?.get(speed)?.toFloatOrNull() ?: 1f
             val locale = if (answer.any { it.code in 0xC00..0xC7F }) "te-IN" else "en-IN"
-            voice.speak(answer, locale, rate)
-            if (handsFree) {
-                delay(550)
-                listen(true)
-            } else silence()
+            val command = if (loop && prefs.value?.get(interruptible) != false) {
+                voice.converse(answer, locale, rate, style(locale), language,
+                    { monitoring = it }, { state = ActivityState.Listening })
+            } else {
+                voice.speak(answer, locale, rate, style(locale))
+                null
+            }
+            ensureActive()
+            when {
+                !handsFree || command == Interruption.End -> silence()
+                command is Interruption.Question -> {
+                    if (command.text.length > 8000) throw VoiceFailure("Question too long.")
+                    state = ActivityState.Idle
+                    draft = command.text
+                    send()
+                }
+                else -> {
+                    delay(if (command == null) 550L else 250L)
+                    listen(true)
+                }
+            }
         }
     }
 

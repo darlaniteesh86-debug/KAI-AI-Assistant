@@ -14,7 +14,7 @@ import java.util.Locale
 
 class VoiceFailure(message: String) : Exception(message)
 
-/** One foreground turn owns the recognizer or synthesizer. Cancelling releases it on Main. */
+/** Foreground speech and recognition may overlap in hands-free mode. Cancelling releases it on Main. */
 class AndroidVoice(private val app: Context) : VoicePort {
     override suspend fun listen(language: String, meter: (Float) -> Unit, partial: (String) -> Unit): String {
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -44,10 +44,13 @@ class AndroidVoice(private val app: Context) : VoicePort {
                     else result.complete(phrase)
                 }
                 override fun onError(error: Int) {
+                    if (error == 6 || error == 7) {
+                        result.completeExceptionally(QuietRecognition())
+                        return
+                    }
                     result.completeExceptionally(VoiceFailure(when (error) {
                         1, 2 -> "Speech service offline. Check your connection or type."
                         3, 8 -> "Microphone busy. Close other audio apps and retry."
-                        6, 7 -> "I didn’t catch that. Tap the mic to try again."
                         9 -> "Microphone access denied. Check Android permissions."
                         12, 13 -> "Install this speech language or switch languages in Settings."
                         else -> "Recognition stopped ($error). Tap the mic to retry."
@@ -68,7 +71,19 @@ class AndroidVoice(private val app: Context) : VoicePort {
         }
     }
 
-    override suspend fun speak(text: String, language: String, rate: Float) {
+    suspend fun choices(): List<VoiceChoice> {
+        val ready = CompletableDeferred<Int>()
+        val tts = TextToSpeech(app) { ready.complete(it) }
+        return try {
+            if (withTimeout(8000) { ready.await() } != TextToSpeech.SUCCESS) emptyList()
+            else tts.voices.orEmpty().filter { it.locale.language in setOf("en", "te") &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+                .map { VoiceChoice(it.name, it.locale.toLanguageTag(), it.isNetworkConnectionRequired) }
+                .sortedWith(compareBy({ it.online }, { !it.locale.endsWith("-IN") }, { it.name }))
+        } finally { tts.shutdown() }
+    }
+
+    override suspend fun speak(text: String, language: String, rate: Float, style: SpeechStyle) {
         val parts = chunks(spokenText(text))
         if (parts.isEmpty()) throw VoiceFailure("This reply has no readable speech.")
         val init = CompletableDeferred<Int>()
@@ -86,6 +101,16 @@ class AndroidVoice(private val app: Context) : VoicePort {
                 throw VoiceFailure("Enable a text-to-speech engine in Android settings.")
             if (engine.setLanguage(Locale.forLanguageTag(language)) < 0)
                 throw VoiceFailure("Voice unavailable. Install the selected Android voice pack.")
+            val options = engine.voices.orEmpty().filter {
+                it.locale.language == language.substringBefore("-") &&
+                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+            }
+            val selected = if (style.name.isEmpty()) {
+                options.filter { !it.isNetworkConnectionRequired && it.locale.toLanguageTag() == language &&
+                    it.name != engine.voice?.name }.maxByOrNull { it.quality }
+            } else options.firstOrNull { it.name == style.name }
+            if (selected != null) engine.setVoice(selected)
+            engine.setPitch(style.pitch)
             engine.setSpeechRate(rate)
             engine.setAudioAttributes(attrs)
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

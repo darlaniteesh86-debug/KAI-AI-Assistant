@@ -9,7 +9,7 @@ enum class ActivityState(val label: String) {
 
 interface VoicePort {
     suspend fun listen(language: String, meter: (Float) -> Unit, partial: (String) -> Unit): String
-    suspend fun speak(text: String, language: String, rate: Float)
+    suspend fun speak(text: String, language: String, rate: Float, style: SpeechStyle)
 }
 
 sealed interface DeviceAction {

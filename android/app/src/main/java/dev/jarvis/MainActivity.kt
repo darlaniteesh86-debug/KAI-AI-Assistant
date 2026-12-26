@@ -140,7 +140,8 @@ private fun ColumnScope.Home(vm: AssistantModel, still: Boolean, keyboard: Boole
             if (vm.vocal || vm.busy || vm.handsFree) {
                 Text(when {
                     listening -> if (vm.handsFree) "Listening  ·  Hands-free" else "Listening…"
-                    vm.state == ActivityState.Speaking -> "Speaking"
+                    vm.monitoring -> "Mic on  ·  Say “Stop” to interrupt"
+                    vm.state == ActivityState.Speaking -> "Speaking  ·  Tap mic to interrupt"
                     else -> vm.notice
                 }, color = Ice, style = MaterialTheme.typography.labelLarge)
                 if (vm.partial.isNotBlank()) Text(vm.partial, maxLines = 2, color = Mist)
@@ -193,7 +194,7 @@ private fun ColumnScope.Home(vm: AssistantModel, still: Boolean, keyboard: Boole
         Button({ vm.page = Page.Settings }, Modifier.fillMaxWidth()) { Text("Open sign-in") }
     } else {
         if (!keyboard && !vm.busy) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (listening) "Mic on" else if (vm.handsFree) "Hands-free" else
+            Text(if (listening || vm.monitoring) "Mic on" else if (vm.handsFree) "Hands-free" else
                 if (prefs?.get(telugu) == true) "తెలుగు  ·  Mic off" else "English  ·  Mic off",
                 Modifier.weight(1f), color = if (listening) Ice else Mist, fontSize = 13.sp)
             if (vm.handsFree) TextButton(vm::stop) { Text("End session") }
@@ -230,7 +231,7 @@ private fun ColumnScope.Home(vm: AssistantModel, still: Boolean, keyboard: Boole
     }
     if (explain) AlertDialog(onDismissRequest = { explain = false },
         title = { Text("Start hands-free chat?") },
-        text = { Text("JARVIS will send each final transcript to the Worker, read the reply and listen again. Android speech services may process audio online. Tap Stop or say “stop listening” during your turn. Leaving Home ends voice.") },
+        text = { Text("JARVIS sends your questions to the Worker. Android may process audio online. With voice interruption enabled, the mic also listens during replies. Say “Stop” to ask another question or “Stop listening” to finish. Leaving Home ends voice.") },
         confirmButton = { TextButton({ explain = false; start(true) }) { Text("Start") } },
         dismissButton = { TextButton({ explain = false }) { Text("Cancel") } })
 }
