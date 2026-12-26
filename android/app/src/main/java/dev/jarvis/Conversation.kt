@@ -9,7 +9,7 @@ val voiceTelugu = stringPreferencesKey("voiceTe")
 val interruptible = booleanPreferencesKey("interruptible")
 val tone = stringPreferencesKey("tone")
 
-data class SpeechStyle(val name: String = "", val pitch: Float = .86f)
+data class SpeechStyle(val name: String = "", val pitch: Float = .86f, val volume: Float = 1f)
 data class VoiceChoice(val name: String, val locale: String, val online: Boolean)
 
 sealed interface Interruption {
@@ -24,7 +24,8 @@ private val stopPrefix = Regex(
 )
 
 fun interruption(raw: String, reply: String = ""): Interruption? {
-    val phrase = raw.trim()
+    // Collapse retries so "stop stop" never becomes a question sent to the Worker.
+    val phrase = raw.trim().replace(Regex("""(?i)^(?:stop[\s,.:;!?—-]+)+(?=stop\b)"""), "")
     // The mic may first decode the tail of our own reply, then the user's command.
     val tail = Regex("""(?i)\bstop(?: listening)?[.!?]*$""").find(phrase)
     val text = if (reply.isNotBlank() && tail != null && tail.range.first > 0 &&
@@ -58,7 +59,7 @@ suspend fun VoicePort.converse(
     var interrupted = false
     val speaker = launch {
         ready.await()
-        speak(answer, output, rate, style)
+        speak(answer, output, rate, style.copy(volume = .60f))
     }
     val listener = async {
         fun detect(phrase: String): Boolean {

@@ -146,7 +146,7 @@ fun Sections(vm: AssistantModel) {
             }
             Panel {
                 Setting("Reduce motion", prefs?.get(reduceMotion) == true, prefs != null) { vm.preference(true, it) }
-                Text("JARVIS 0.2.2  ·  Phase 2", color = Ice)
+                Text("JARVIS 0.2.3  ·  Phase 2", color = Ice)
                 Text("Voice runs only on Home while the app is active. No wake word, background listening or screen access.", color = Mist)
             }
         }

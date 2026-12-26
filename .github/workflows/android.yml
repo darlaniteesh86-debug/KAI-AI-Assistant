@@ -1,7 +1,7 @@
 name: JARVIS Android
 on:
   push:
-    branches: ['fix/jarvis-hands-free-audio']
+    branches: ['fix/jarvis-repeated-stop']
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
@@ -39,7 +39,7 @@ jobs:
         run: gradle :app:assembleDebug --stacktrace --console=plain
       - uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-voice-022
+          name: JARVIS-voice-023
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7

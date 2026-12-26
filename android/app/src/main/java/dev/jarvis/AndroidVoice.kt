@@ -132,8 +132,11 @@ class AndroidVoice(private val app: Context) : VoicePort {
             })
             if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
                 throw VoiceFailure("Audio busy. Try playback later.")
+            val params = Bundle().apply {
+                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, style.volume)
+            }
             parts.forEachIndexed { index, part ->
-                if (engine.speak(part, TextToSpeech.QUEUE_ADD, null, index.toString()) == TextToSpeech.ERROR)
+                if (engine.speak(part, TextToSpeech.QUEUE_ADD, params, index.toString()) == TextToSpeech.ERROR)
                     throw VoiceFailure("Could not play this reply.")
             }
             withTimeout(15000L + text.length * 200L) { done.await() }

@@ -48,11 +48,25 @@ class StopListener(private val context: Context) {
         lock.withLock { model?.close(); model = null }
     }
 
-    suspend fun watch(ready: () -> Unit, partial: (String) -> Boolean): String =
+    suspend fun watch(ready: () -> Unit, partial: (String) -> Boolean): String {
+        var live = false
+        repeat(2) { attempt ->
+            try {
+                return capture({ live = true; ready() }, partial)
+            } catch (e: IllegalStateException) {
+                if (live || attempt > 0) throw e
+                // Give the previous Android dictation service time to release the mic.
+                delay(250)
+            }
+        }
+        error("Microphone unavailable")
+    }
+
+    private suspend fun capture(ready: () -> Unit, partial: (String) -> Boolean): String =
         withContext(Dispatchers.IO) {
             lock.withLock {
                 check(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                val speech = Recognizer(load(), 16000f)
+                val speech = Recognizer(load(), 16000f, STOP_GRAMMAR)
                 try {
                     ensureActive()
                     val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -66,6 +80,16 @@ class StopListener(private val context: Context) {
                         runCatching { echo?.enabled = true }
                         mic.startRecording()
                         check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                        // Recording state alone doesn't guarantee a working audio stream.
+                        val probe = ShortArray(320)
+                        withTimeoutOrNull(1200L) {
+                            while (true) {
+                                val n = mic.read(probe, 0, probe.size, AudioRecord.READ_NON_BLOCKING)
+                                check(n >= 0)
+                                if (n > 0) break
+                                delay(20)
+                            }
+                        } ?: error("No microphone frames")
                         withContext(Dispatchers.Main.immediate) { ready() }
                         decode(mic, speech, partial)
                     } finally {
@@ -79,27 +103,44 @@ class StopListener(private val context: Context) {
 
     private suspend fun decode(mic: AudioRecord, speech: Recognizer, partial: (String) -> Boolean): String {
         val buffer = ShortArray(1280)
-        var previous = ""
-        var deadline = Long.MAX_VALUE
+        val window = StopWindow()
+        var lastRead = SystemClock.elapsedRealtime()
         while (true) {
             currentCoroutineContext().ensureActive()
             val count = mic.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
             check(count >= 0)
-            if (SystemClock.elapsedRealtime() >= deadline) return JSONObject(speech.finalResult).optString("text")
-            if (count == 0) { delay(20); continue }
-            if (speech.acceptWaveForm(buffer, count)) {
-                val phrase = JSONObject(speech.result).optString("text")
-                if (deadline != Long.MAX_VALUE || (phrase.isNotBlank() &&
-                        withContext(Dispatchers.Main.immediate) { partial(phrase) })) return phrase
-                previous = ""
-            } else if (deadline == Long.MAX_VALUE) {
-                val phrase = JSONObject(speech.partialResult).optString("partial")
-                if (phrase != previous && phrase.isNotBlank()) {
-                    previous = phrase
-                    if (withContext(Dispatchers.Main.immediate) { partial(phrase) })
-                        deadline = SystemClock.elapsedRealtime() + 6500
-                }
+            if (count == 0) {
+                check(SystemClock.elapsedRealtime() - lastRead < 2500)
+                delay(20)
+                continue
             }
+            lastRead = SystemClock.elapsedRealtime()
+            window.append(buffer, count)
+            val endpoint = speech.acceptWaveForm(buffer, count)
+            val words = if (endpoint) JSONObject(speech.result).optString("text")
+                else JSONObject(speech.partialResult).optString("partial")
+            val signal = stopSignal(words) ?: continue
+            if (!withContext(Dispatchers.Main.immediate) { partial(signal) }) continue
+            // Playback is now cancelled. Recover a possible same-breath question
+            // from real audio with unrestricted recognition, never the keyword list.
+            return followUp(mic, window.recent(), signal)
         }
+    }
+
+    private suspend fun followUp(mic: AudioRecord, recent: ShortArray, signal: String): String {
+        val speech = Recognizer(load(), 16000f)
+        try {
+            val deadline = SystemClock.elapsedRealtime() + 6500
+            val block = ShortArray(1280)
+            var complete = speech.acceptWaveForm(recent, recent.size)
+            while (!complete && SystemClock.elapsedRealtime() < deadline) {
+                currentCoroutineContext().ensureActive()
+                val n = mic.read(block, 0, block.size, AudioRecord.READ_NON_BLOCKING)
+                if (n < 0) return signal
+                if (n == 0) delay(20) else complete = speech.acceptWaveForm(block, n)
+            }
+            val final = JSONObject(if (complete) speech.result else speech.finalResult).optString("text")
+            return if (interruption(final) != null) final else signal
+        } finally { speech.close() }
     }
 }
