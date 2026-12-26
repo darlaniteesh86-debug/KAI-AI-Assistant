@@ -175,7 +175,7 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
                 voice.speak(answer, locale, rate, style(locale))
                 null
             }
-            ensureActive()
+            currentCoroutineContext().ensureActive()
             when {
                 !handsFree || command == Interruption.End -> silence()
                 command is Interruption.Question -> {
