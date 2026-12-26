@@ -17,6 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -136,7 +138,7 @@ private fun ColumnScope.Home(vm: AssistantModel, still: Boolean) {
                 keyboardActions = KeyboardActions(onSend = { vm.send() }),
                 trailingIcon = {
                     IconButton({ voice = true }) {
-                        Canvas(Modifier.size(24.dp).then(Modifier)) {
+                        Canvas(Modifier.size(24.dp).semantics { contentDescription = "Voice unavailable. Show details" }) {
                             val w = size.width
                             drawRoundRect(Mist, androidx.compose.ui.geometry.Offset(w*.37f,w*.08f),
                                 androidx.compose.ui.geometry.Size(w*.26f,w*.52f), androidx.compose.ui.geometry.CornerRadius(w*.15f))
