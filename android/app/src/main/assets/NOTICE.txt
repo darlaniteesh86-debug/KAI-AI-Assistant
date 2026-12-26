@@ -1,0 +1,1 @@
+Vosk Android and vosk-model-small-en-us-0.15 by Alpha Cephei, Apache License 2.0. JNA by Java Native Access contributors, distributed under Apache License 2.0.

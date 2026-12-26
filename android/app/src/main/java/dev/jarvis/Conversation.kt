@@ -24,7 +24,14 @@ private val stopPrefix = Regex(
 )
 
 fun interruption(raw: String, reply: String = ""): Interruption? {
-    val text = raw.trim()
+    val phrase = raw.trim()
+    // The mic may first decode the tail of our own reply, then the user's command.
+    val tail = Regex("""(?i)\bstop(?: listening)?[.!?]*$""").find(phrase)
+    val text = if (reply.isNotBlank() && tail != null && tail.range.first > 0 &&
+        reply.contains(phrase.take(tail.range.first).trim(), ignoreCase = true) &&
+        !reply.contains(phrase, ignoreCase = true)) tail.value else phrase
+    if (text.trimEnd('.', '?', '!').lowercase() in setOf("stop", "jarvis stop", "hey jarvis stop"))
+        return Interruption.Resume
     val stop = stopPrefix.find(text)
     if (stop == null && !endConversation(text)) return null
     // Reject likely speaker echo, especially when reading instructions that contain "stop".
@@ -41,45 +48,44 @@ fun interruption(raw: String, reply: String = ""): Interruption? {
 
 class QuietRecognition : Exception()
 
-/** Partial recognition may silence playback. Only a final command can submit a new turn. */
+/** Start only one recorder. Android dictation resumes after this scope has released it. */
 suspend fun VoicePort.converse(
-    answer: String, output: String, rate: Float, style: SpeechStyle, input: String,
+    answer: String, output: String, rate: Float, style: SpeechStyle,
     monitoring: (Boolean) -> Unit, cut: () -> Unit
 ): Interruption? = coroutineScope {
     val reply = spokenText(answer)
+    val ready = CompletableDeferred<Unit>()
     var interrupted = false
-    val speaker = launch { speak(answer, output, rate, style) }
+    val speaker = launch {
+        ready.await()
+        speak(answer, output, rate, style)
+    }
     val listener = async {
-        fun interrupt() {
-            if (interrupted) return
-            interrupted = true
-            speaker.cancel()
-            cut()
-        }
-        while (speaker.isActive) {
-            monitoring(true)
-            try {
-                val final = listen(input, {}, { phrase ->
-                    if (interruption(phrase, reply) != null) interrupt()
-                })
-                val command = interruption(final, reply)
-                if (command != null) {
-                    interrupt()
-                    return@async command
-                }
-            } catch (_: QuietRecognition) {
-                // Android ends an utterance after silence. Re-arm only while speaking.
-            } catch (e: CancellationException) {
-                if (e !is TimeoutCancellationException) throw e
-            } catch (_: Exception) {
-                break // Unsupported simultaneous recognition. Keep tap-to-interrupt.
-            } finally {
-                monitoring(false)
+        fun detect(phrase: String): Boolean {
+            if (interruption(phrase, reply) == null) return false
+            if (!interrupted) {
+                interrupted = true
+                speaker.cancel()
+                cut()
             }
-            if (interrupted) break
-            delay(350)
+            return true
         }
-        null
+        try {
+            val final = monitorStop({
+                monitoring(true)
+                ready.complete(Unit)
+            }, ::detect)
+            if (detect(final)) interruption(final, reply) else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null // Mic unavailable. Leave playback and manual interruption usable.
+        } catch (_: LinkageError) {
+            null // Native recognizer unavailable on this ABI.
+        } finally {
+            monitoring(false)
+            ready.complete(Unit)
+        }
     }
     try {
         speaker.join()

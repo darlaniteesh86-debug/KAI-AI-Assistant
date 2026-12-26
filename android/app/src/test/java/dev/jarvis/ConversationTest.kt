@@ -13,6 +13,27 @@ class ConversationTest {
         assertEquals(Interruption.End, interruption("End conversation"))
     }
 
+    @Test fun standaloneStopHasPriorityOverEchoFilter() {
+        assertEquals(Interruption.Resume, interruption("stop", "The bus stop is nearby."))
+        assertEquals(Interruption.Resume, interruption("bus stop", "Take the bus"))
+        assertNull(interruption("bus stop", "The bus stop is nearby."))
+    }
+
+    @Test fun unavailableDetectorDoesNotAbortSpeech() = runBlocking {
+        val voice = object : VoicePort by FakeVoice(null) {
+            var played = false
+            override suspend fun monitorStop(ready: () -> Unit, detect: (String) -> Boolean): String =
+                throw IllegalStateException("busy")
+            override suspend fun speak(text: String, language: String, rate: Float, style: SpeechStyle) {
+                played = true
+            }
+        }
+        withTimeout(1000) {
+            assertNull(voice.converse("test", "en-IN", 1f, SpeechStyle(), {}, {}))
+        }
+        assertTrue(voice.played)
+    }
+
     @Test fun preservesQuestion() {
         assertEquals(Interruption.Question("What time is it?"), interruption("Stop, What time is it?"))
         assertEquals(Interruption.Question("ఇప్పుడు సమయం ఎంత?"), interruption("ఆపు ఇప్పుడు సమయం ఎంత?"))
@@ -31,9 +52,13 @@ class ConversationTest {
         override suspend fun speak(text: String, language: String, rate: Float, style: SpeechStyle) {
             try { finished.await() } finally { muted = true }
         }
-        override suspend fun listen(language: String, meter: (Float) -> Unit, partial: (String) -> Unit): String {
+        override suspend fun listen(language: String, meter: (Float) -> Unit, partial: (String) -> Unit): String =
+            error("Dictation must never compete with playback")
+        override suspend fun monitorStop(ready: () -> Unit, detect: (String) -> Boolean): String {
+            ready()
+            yield()
             try {
-                if (hint.isNotEmpty()) partial(hint)
+                if (hint.isNotEmpty()) detect(hint)
                 if (final == null) {
                     finished.complete(Unit)
                     awaitCancellation()
@@ -49,7 +74,7 @@ class ConversationTest {
         var mic = false
         var cuts = 0
         val result = withTimeout(1500) {
-            voice.converse("A long answer", "en-IN", 1f, SpeechStyle(), "en-IN", { mic = it }, { cuts++ })
+            voice.converse("A long answer", "en-IN", 1f, SpeechStyle(), { mic = it }, { cuts++ })
         }
         assertEquals(expected, result)
         assertEquals(if (expected == null) 0 else 1, cuts)

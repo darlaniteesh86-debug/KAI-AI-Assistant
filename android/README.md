@@ -4,8 +4,8 @@ This is a native Kotlin app for Android 8.0+ (API 26), compiled and targeted at 
 
 ## Get the APK from your phone
 
-1. Sign into GitHub in your browser. Open [JARVIS builds](https://github.com/darlaniteesh86-debug/KAI-AI-Assistant/actions?query=branch%3Afeature%2Fjarvis-android-voice-interrupt). Choose the latest successful **JARVIS Android** run on the Phase 2 branch.
-2. Under **Artifacts**, download **JARVIS-voice-021** within seven days. Extract the ZIP using Files and open **app-debug.apk**.
+1. Sign into GitHub in your browser. Open [JARVIS builds](https://github.com/darlaniteesh86-debug/KAI-AI-Assistant/actions?query=branch%3Afix%2Fjarvis-hands-free-audio). Choose the latest successful **JARVIS Android** run on the Phase 2 branch.
+2. Under **Artifacts**, download **JARVIS-voice-022** within seven days. Extract the ZIP using Files and open **app-debug.apk**.
 3. If prompted, allow installation from that file manager just for this install. Restore the permission afterwards. Keep Play Protect enabled. Only use your trusted build.
 4. Open **JARVIS**. Try a typed question. For example, ask for three study ideas, then ask it to expand on the second.
 5. This is a debug build. Different runners may sign with different debug keys. A signature mismatch can require uninstalling the old debug app, which erases local data. Save important chats first.
@@ -16,6 +16,7 @@ Edit on the feature branch via GitHub or Codex. Changes under android/ or to the
 
 Equivalent cloud shell commands from android/ with those tools and the Android SDK available:
 
+    # First run the verified model download step from .github/workflows/android.yml
     gradle :app:testDebugUnitTest
     gradle :app:assembleDebug
 
@@ -30,12 +31,12 @@ Equivalent cloud shell commands from android/ with those tools and the Android S
 
 ## Voice on your phone
 
-The violet waveform icon identifies the new app. This debug build uses dev.jarvis.assistant.talk so previous builds can stay installed. Its local chats and preferences remain in the original app. Reinstallation of a differently signed Phase 2 build may lose local Phase 2 data.
+The green waveform icon identifies the new app. This debug build uses dev.jarvis.assistant.audio so previous builds can stay installed. Its local chats and preferences remain in the original app. Reinstallation of a differently signed Phase 2 build may lose local Phase 2 data.
 
 1. Tap the cyan mic. Grant access while using the app. Speak, review the text and tap Send. Settings offers automatic sending and English (India) or Telugu input.
 2. Use Read aloud for one reply, or Sound on for new replies. Settings offers three rates. Telugu script selects the Telugu voice. Install the appropriate language pack in your Android speech engine if needed. Mixed language pronunciation varies.
 3. In Settings choose English or Telugu to configure its voice. Preview the new Deep default, Natural or Bright. Automatic prefers an alternate installed regional voice when available. Online voices may send reply text to Android's voice provider.
-4. Start Hands-free on Home. With Interrupt by voice enabled, the recognizer listens during playback, which may use network audio processing. Say “Stop” to cut the reply and ask another question, or “Stop, what time is it?” in one breath. “Stop listening” exits. Only the final follow-up goes to chat. After a standalone Stop, wait for the next listening turn. Normal dictation and Read aloud do not listen during playback.
+4. Start Hands-free on Home. With Interrupt by voice enabled, a local English Vosk recognizer listens during playback. Wait for the on-screen mic indicator. On first use the app unpacks approximately 71 MB into private storage. Normal dictation still uses Android speech services. Say “Stop” to cut the reply and ask another question, or “Stop, what time is it?” in one breath. “Stop listening” exits. Only the final follow-up goes to chat. After a standalone Stop, wait for the next listening turn. Normal dictation and Read aloud do not listen during playback.
 5. Try headphones to limit echo. Android recognition services vary in audio focus behavior, session duration, partial transcripts and simultaneous recording support. There may be gaps, false stops or delays. Tap the mic to interrupt if needed. Disable Interrupt by voice for turn-taking only.
 6. Pausing the activity or leaving Home shuts down voice and disables automatic playback for an outstanding request. Tap Stop to cancel a pending request locally. There is no wake word or background listening.
 

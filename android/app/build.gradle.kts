@@ -9,11 +9,11 @@ android {
     namespace = "dev.jarvis"
     compileSdk = 35
     defaultConfig {
-        applicationId = "dev.jarvis.assistant.talk"
+        applicationId = "dev.jarvis.assistant.audio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -24,6 +24,7 @@ android {
 }
 
 dependencies {
+    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")

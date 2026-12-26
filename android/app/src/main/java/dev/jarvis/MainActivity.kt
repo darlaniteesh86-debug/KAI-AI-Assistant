@@ -231,7 +231,7 @@ private fun ColumnScope.Home(vm: AssistantModel, still: Boolean, keyboard: Boole
     }
     if (explain) AlertDialog(onDismissRequest = { explain = false },
         title = { Text("Start hands-free chat?") },
-        text = { Text("JARVIS sends your questions to the Worker. Android may process audio online. With voice interruption enabled, the mic also listens during replies. Say “Stop” to ask another question or “Stop listening” to finish. Leaving Home ends voice.") },
+        text = { Text("JARVIS sends your questions to the Worker. Android may process audio online. With voice interruption enabled, a local English recognizer listens for Stop during replies. Say “Stop” to ask another question or “Stop listening” to finish. Leaving Home ends voice.") },
         confirmButton = { TextButton({ explain = false; start(true) }) { Text("Start") } },
         dismissButton = { TextButton({ explain = false }) { Text("Cancel") } })
 }

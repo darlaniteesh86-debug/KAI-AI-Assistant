@@ -16,6 +16,11 @@ class VoiceFailure(message: String) : Exception(message)
 
 /** Foreground speech and recognition may overlap in hands-free mode. Cancelling releases it on Main. */
 class AndroidVoice(private val app: Context) : VoicePort {
+    private val stopListener = StopListener(app)
+    suspend fun releaseDetector() = stopListener.release()
+    override suspend fun monitorStop(ready: () -> Unit, detect: (String) -> Boolean) =
+        stopListener.watch(ready, detect)
+
     override suspend fun listen(language: String, meter: (Float) -> Unit, partial: (String) -> Unit): String {
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             throw VoiceFailure("Allow microphone access in App info → Permissions, or type instead.")
@@ -94,7 +99,9 @@ class AndroidVoice(private val app: Context) : VoicePort {
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attrs).setOnAudioFocusChangeListener {
-                if (it < 0) done.completeExceptionally(VoiceFailure("Playback interrupted."))
+                // A duck request is not a cancellation. Yield to calls and other exclusive users.
+                if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                    done.completeExceptionally(VoiceFailure("Another app took audio focus. Tap Read aloud to replay."))
             }.build()
         try {
             if (withTimeout(10000) { init.await() } != TextToSpeech.SUCCESS)

@@ -93,7 +93,10 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
 
     fun visible(active: Boolean) {
         foreground = active
-        if (!active) silence()
+        if (!active) {
+            silence()
+            viewModelScope.launch { voice.releaseDetector() }
+        }
     }
 
     fun silence() {
@@ -169,7 +172,7 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
             val rate = prefs.value?.get(speed)?.toFloatOrNull() ?: 1f
             val locale = if (answer.any { it.code in 0xC00..0xC7F }) "te-IN" else "en-IN"
             val command = if (loop && prefs.value?.get(interruptible) != false) {
-                voice.converse(answer, locale, rate, style(locale), language,
+                voice.converse(answer, locale, rate, style(locale),
                     { monitoring = it }, { state = ActivityState.Listening })
             } else {
                 voice.speak(answer, locale, rate, style(locale))

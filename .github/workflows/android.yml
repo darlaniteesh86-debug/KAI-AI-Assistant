@@ -1,7 +1,7 @@
 name: JARVIS Android
 on:
   push:
-    branches: ['feature/jarvis-android-voice-interrupt']
+    branches: ['fix/jarvis-hands-free-audio']
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
@@ -29,13 +29,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Fetch and verify offline speech model
+        run: |
+          curl --retry 3 -fsSL https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip -o app/src/main/assets/stop.zip
+          echo "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498  app/src/main/assets/stop.zip" | sha256sum -c -
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --stacktrace --console=plain
       - name: Compile and package
         run: gradle :app:assembleDebug --stacktrace --console=plain
       - uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-voice-021
+          name: JARVIS-voice-022
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7

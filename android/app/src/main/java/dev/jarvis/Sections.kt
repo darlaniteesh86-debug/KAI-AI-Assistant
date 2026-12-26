@@ -79,7 +79,7 @@ fun Sections(vm: AssistantModel) {
                 Setting("Interrupt by voice", prefs?.get(interruptible) != false, prefs != null) {
                     vm.setOption(interruptible, it)
                 }
-                Text("Hands-free only. Say “Stop” during a reply, then ask a new question. Use headphones if JARVIS hears itself.", color = Mist)
+                Text("Hands-free only. Say “Stop” in English during playback. Wait for Listening before your next question. Use headphones if JARVIS hears itself.", color = Mist)
                 Setting("Read replies aloud", prefs?.get(readReplies) == true, prefs != null) {
                     vm.setOption(readReplies, it)
                 }
@@ -146,7 +146,7 @@ fun Sections(vm: AssistantModel) {
             }
             Panel {
                 Setting("Reduce motion", prefs?.get(reduceMotion) == true, prefs != null) { vm.preference(true, it) }
-                Text("JARVIS 0.2.1  ·  Phase 2", color = Ice)
+                Text("JARVIS 0.2.2  ·  Phase 2", color = Ice)
                 Text("Voice runs only on Home while the app is active. No wake word, background listening or screen access.", color = Mist)
             }
         }
