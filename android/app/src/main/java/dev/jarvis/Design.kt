@@ -38,7 +38,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-fun Orb(state: ActivityState, still: Boolean, compact: Boolean) {
+fun Orb(state: ActivityState, still: Boolean, sizeDp: Int, level: Float) {
     val tint by animateColorAsState(when (state) {
         ActivityState.Idle -> Ice
         ActivityState.Listening -> Color(0xff68ffdf)
@@ -50,16 +50,17 @@ fun Orb(state: ActivityState, still: Boolean, compact: Boolean) {
         ActivityState.Error -> Color(0xffff829b)
     }, label = "Activity")
     val active = state !in listOf(ActivityState.Error, ActivityState.Idle, ActivityState.Completed)
-    val phase = if (!still && (!compact || active) && state != ActivityState.Error) {
+    val phase = if (!still && (sizeDp >= 145 || active) && state != ActivityState.Error) {
         rememberInfiniteTransition(label = "Orbit").animateFloat(
             0f, (2 * PI).toFloat(), infiniteRepeatable(tween(if (active) 2600 else 11000,
                 easing = LinearEasing)), label = "Drift")
     } else null
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(if (compact) 88.dp else 228.dp)
+        Canvas(Modifier.size(sizeDp.dp)
             .semantics { contentDescription = "JARVIS • " + state.label }) {
             val p = phase?.value ?: 0f
-            val r = size.minDimension * (.322f + .008f * sin(p))
+            val strength = if (still) 0f else level
+            val r = size.minDimension * (.324f + .011f * sin(p) + strength * .031f)
             drawCircle(Brush.radialGradient(listOf(tint.copy(.28f), Color.Transparent), center, r * 1.52f), r * 1.52f)
             drawCircle(Brush.radialGradient(listOf(Color(0xff010716), Color(0xff132249),
                 tint.copy(.85f)), center, r * 1.11f), r)
@@ -72,7 +73,7 @@ fun Orb(state: ActivityState, still: Boolean, compact: Boolean) {
                         val wave = Path()
                         for (i in -9..9) {
                             val t = i / 9f
-                            val y = r * (.32f * sin(p + t * 2f) + .32f * t)
+                            val y = r * ((.29f + strength * .1f) * sin(p + t * 2f) + .4f * t)
                             wave.reset()
                             wave.moveTo(-r, t * r * .68f)
                             wave.cubicTo(-r * .32f, y * 2.9f, r * .42f, -y * 2.6f, r, t * r * .45f)
@@ -82,12 +83,14 @@ fun Orb(state: ActivityState, still: Boolean, compact: Boolean) {
                     }
                 }
             }
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(.38f), Color.Transparent),
+                center + androidx.compose.ui.geometry.Offset(-r*.32f,-r*.53f), r*.39f), r)
             drawCircle(Brush.sweepGradient(listOf(tint, Violet, Color.Transparent, Color.White, tint)),
                 r, style = Stroke(r * .015f))
-            if (!compact) for (i in -10..10) {
-                val h = r * (.02f + abs(sin(i * .61f + p * 2)) * .085f) * (1 - abs(i) / 13f)
+            if (sizeDp >= 125 || state == ActivityState.Listening) for (i in -14..14) {
+                val h = r * (.024f + abs(sin(i * .61f + p * 2)) * (.062f + strength * .12f)) * (1 - abs(i) / 16f)
                 val x = center.x + i * r * .065f
-                val y = center.y + r * 1.34f
+                val y = center.y + r * 1.22f
                 drawLine(tint.copy(.72f), androidx.compose.ui.geometry.Offset(x, y - h),
                     androidx.compose.ui.geometry.Offset(x, y + h), r * .024f, StrokeCap.Round)
             }

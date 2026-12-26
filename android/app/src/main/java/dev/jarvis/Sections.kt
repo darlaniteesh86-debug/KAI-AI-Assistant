@@ -68,6 +68,30 @@ fun Sections(vm: AssistantModel) {
         }
         Page.Settings -> {
             Panel {
+                Text("Voice", color = Ice)
+                Text("Recognition language", color = Mist)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("English · IN", "తెలుగు").forEachIndexed { i, name ->
+                        FilterChip((prefs?.get(telugu) == true) == (i == 1),
+                            { vm.setOption(telugu, i == 1) }, { Text(name) })
+                    }
+                }
+                Setting("Read replies aloud", prefs?.get(readReplies) == true, prefs != null) {
+                    vm.setOption(readReplies, it)
+                }
+                Setting("Send dictation automatically", prefs?.get(autoSend) == true, prefs != null) {
+                    vm.setOption(autoSend, it)
+                }
+                Text("Playback speed", color = Mist)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("0.8", "1", "1.2").forEach { value ->
+                        FilterChip((prefs?.get(speed) ?: "1") == value,
+                            { vm.setOption(speed, value) }, { Text(value + "×") })
+                    }
+                }
+                Text("Android speech services may process audio online. Replies use the Android English or Telugu voice based on the text. Availability depends on installed languages.", color = Mist)
+            }
+            Panel {
                 Text("Cloudflare Worker", color = Ice)
                 Setting("Authenticated mode", vm.cloud, !vm.busy) { vm.mode(it) }
                 Text("Standard uses the web app’s messages format. Enable sign-in only for the upgraded Worker. Switching clears the open chat and draft.", color = Mist)
@@ -86,8 +110,8 @@ fun Sections(vm: AssistantModel) {
             }
             Panel {
                 Setting("Reduce motion", prefs?.get(reduceMotion) == true, prefs != null) { vm.preference(true, it) }
-                Text("JARVIS 0.1  ·  Phase 1", color = Ice)
-                Text("Text only. Microphone and screen access are off. The only requested permission is Internet.", color = Mist)
+                Text("JARVIS 0.2  ·  Phase 2", color = Ice)
+                Text("Voice runs only on Home while the app is active. No wake word, background listening or screen access.", color = Mist)
             }
         }
         Page.Home -> Unit

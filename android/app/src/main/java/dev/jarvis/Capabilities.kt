@@ -8,9 +8,8 @@ enum class ActivityState(val label: String) {
 }
 
 interface VoicePort {
-    suspend fun listen(): String
-    suspend fun speak(plainText: String)
-    fun stop()
+    suspend fun listen(language: String, meter: (Float) -> Unit, partial: (String) -> Unit): String
+    suspend fun speak(text: String, language: String, rate: Float)
 }
 
 sealed interface DeviceAction {

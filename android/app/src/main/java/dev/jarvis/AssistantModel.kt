@@ -2,7 +2,7 @@ package dev.jarvis
 
 import android.app.Application
 import androidx.compose.runtime.*
-import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -41,6 +41,102 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
         private set
     val busy get() = state == ActivityState.Thinking || state == ActivityState.Executing
 
+    private val voice: VoicePort = AndroidVoice(app)
+    private var voiceJob: Job? = null
+    private var foreground = false
+    private var playNext = false
+    var handsFree by mutableStateOf(false)
+        private set
+    var partial by mutableStateOf("")
+        private set
+    var level by mutableFloatStateOf(0f)
+        private set
+    val vocal get() = state == ActivityState.Listening || state == ActivityState.Speaking
+    private val language get() = if (prefs.value?.get(telugu) == true) "te-IN" else "en-IN"
+
+    fun <T> setOption(key: Preferences.Key<T>, value: T) {
+        viewModelScope.launch {
+            try { store.edit { it[key] = value } }
+            catch (_: IOException) { notice = "Could not save the preference." }
+        }
+    }
+
+    fun visible(active: Boolean) {
+        foreground = active
+        if (!active) silence()
+    }
+
+    fun silence() {
+        voiceJob?.cancel()
+        voiceJob = null
+        handsFree = false
+        playNext = false
+        partial = ""
+        level = 0f
+        if (vocal) {
+            state = ActivityState.Idle
+            notice = ""
+        }
+    }
+
+    fun denied() {
+        silence()
+        if (!busy) fail("Microphone off. Allow it in App info → Permissions or keep typing.")
+    }
+
+    private fun audioTask(operation: suspend () -> Unit) {
+        voiceJob = viewModelScope.launch {
+            try { operation() }
+            catch (_: TimeoutCancellationException) { silence(); fail("Voice timed out. Tap to retry.") }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                ensureActive()
+                silence()
+                fail((e as? VoiceFailure)?.message ?: "Voice unavailable. Try typing instead.")
+            }
+        }
+    }
+
+    fun listen(loop: Boolean) {
+        if (busy || !foreground || page != Page.Home || (cloud && !signedIn)) return
+        silence()
+        handsFree = loop && draft.isBlank()
+        state = ActivityState.Listening
+        notice = ""
+        audioTask {
+            val result = voice.listen(language, { level = it }, { partial = it })
+            partial = ""
+            level = 0f
+            state = ActivityState.Idle
+            if (handsFree && endConversation(result)) {
+                silence()
+                return@audioTask
+            }
+            val submit = shouldSubmit(handsFree, prefs.value?.get(autoSend) == true, draft)
+            val combined = (draft.trimEnd() + " " + result).trim()
+            if (combined.length > 8000) throw VoiceFailure("Dictation too long. Shorten the message.")
+            draft = combined
+            if (submit) send()
+        }
+    }
+
+    fun play(answer: String, loop: Boolean = false) {
+        if (busy || !foreground || page != Page.Home) return
+        silence()
+        handsFree = loop
+        state = ActivityState.Speaking
+        notice = ""
+        audioTask {
+            val rate = prefs.value?.get(speed)?.toFloatOrNull() ?: 1f
+            val locale = if (answer.any { it.code in 0xC00..0xC7F }) "te-IN" else "en-IN"
+            voice.speak(answer, locale, rate)
+            if (handsFree) {
+                delay(550)
+                listen(true)
+            } else silence()
+        }
+    }
+
     fun preference(motion: Boolean, enabled: Boolean) {
         viewModelScope.launch {
             try {
@@ -51,6 +147,8 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stop() {
+        silence()
+        if (!busy) return
         request?.cancel()
         request = null
         if (pending.isNotEmpty()) draft = pending
@@ -75,6 +173,7 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun fail(reason: String) {
+        silence()
         state = ActivityState.Error
         notice = reason
     }
@@ -89,6 +188,8 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
                 pending = ""
                 state = ActivityState.Completed
                 notice = ""
+                if (playNext && turns.isNotEmpty()) play(turns.last().answer, handsFree)
+                playNext = false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -121,13 +222,15 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
     fun send() {
         val input = draft.trim()
         if (input.isEmpty() || input.length > 8000 || busy || (cloud && !signedIn)) return
+        if (vocal) silence()
+        playNext = handsFree || prefs.value?.get(readReplies) == true
         pending = input
         draft = ""
         val save = !cloud && prefs.value?.get(saveHistory) == true
         runTask("Waiting for the Worker") {
             val turn = Turn(thread, input, worker.chat(input, turns, session))
-            turns = turns + turn
             if (save) dao.add(turn)
+            turns = turns + turn
         }
     }
 
@@ -152,6 +255,7 @@ class AssistantModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         request?.cancel()
+        silence()
         db.close()
     }
 }
